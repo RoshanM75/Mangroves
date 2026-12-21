@@ -27,7 +27,9 @@ For the optional headless integration test, run `npm run test:browser` after bui
 
 ### GitHub Pages
 
-The Vite base is relative. Publish the **contents of dist/** at the repository's Pages root, including the assets, notices and sprout icon. For a manual deployment from a local clone, build and publish the output to a dedicated Pages branch using your team's normal deployment process. In Settings → Pages select that branch and its root folder. The project URL would then be `https://roshanm75.github.io/Mangroves/`. No deployment or external service is required for local testing.
+[Open Mangrove Lab](https://roshanm75.github.io/Mangroves/)
+
+GitHub Pages publishes from the root of `main`. Vite uses `src/index.html` for development. The root `index.html` and `site/` are generated production files. After editing the app, run `npm run build:pages` and commit those outputs with the source changes. GitHub publishes the update when the commit lands on `main`. The separate `npm run build` command produces a portable `dist/` folder for local testing.
 
 All rendering, textures, physics and file generation run locally. The dependencies are open source. Vite writes package notices to `dist/third-party-licenses.md` during the build. Additional notices are in `public/licenses`. No paid API, account key, analytics or remote model is used. GitHub applies its own Codespaces compute and storage allowances. Check your plan and stop unused codespaces to conserve quota.
 

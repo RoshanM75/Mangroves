@@ -1,3 +1,4 @@
+import sproutUrl from './sprout.svg'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
@@ -38,7 +39,7 @@ function Header({ share, save }) {
   const [open, setOpen] = useState(false)
   return (
     <header>
-      <img src="./sprout.svg" alt="" />
+      <img src={sproutUrl} alt="" />
       <h1>Mangrove Lab</h1>
       <span className="divider" />
       <span className="project">Shelter Sandbox</span>

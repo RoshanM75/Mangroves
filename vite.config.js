@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
+  root: 'src',
+  publicDir: '../public',
   plugins: [react()],
   base: './',
   server: {
@@ -13,6 +15,8 @@ export default defineConfig({
         : [],
   },
   build: {
+    outDir: '../dist',
+    emptyOutDir: true,
     license: { fileName: 'third-party-licenses.md' },
     // Rapier embeds its WASM payload in the compat module.
     chunkSizeWarningLimit: 2500,
