@@ -4,23 +4,28 @@ import { OrbitControls } from '@react-three/drei'
 import { Physics } from '@react-three/rapier'
 import { Vector3, CanvasTexture, Quaternion, PCFSoftShadowMap } from 'three'
 import MangroveSeedling from './MangroveSeedling.jsx'
+import PartHandles from './PartHandles.jsx'
 import { Baseline } from './ShelterAssembly.jsx'
 import TidalEnvironment from '../environment/TidalEnvironment.jsx'
 import { bottomY } from '../environment/Terrain.jsx'
 import { STEP } from '../environment/loads.js'
 
+function propsTop(d) {
+  return d.extents.y - d.depth
+}
 function CameraRig({ view, p, d, frame, axes }) {
   const { camera, size } = useThree()
   const ref = useRef()
   const top = Math.max(
     p.stem / 100 + p.spread * 0.0038,
     d.L - d.depth,
+    propsTop(d),
     d.H + (p.tool ? 0.22 : 0),
     p.nesting ? d.stackHeight : 0,
   )
   const floor = bottomY(d, p)
   const focal = (top + floor) / 2 - 0.108
-  const span = Math.max(1.55, top - floor + 0.55)
+  const span = Math.max(1.55, top - floor + 0.55, d.extents.x * 1.6, d.extents.z * 1.6)
   useLayoutEffect(() => {
     const controls = ref.current
     const target = new Vector3(0, view === 'Top' ? 0 : focal, 0)
@@ -129,7 +134,7 @@ function Shadow({ floor }) {
 export default function Viewport({ view, frame, paused, baseline, plant, fit, ...props }) {
   const axes = useRef()
   const [loading, ready] = useState(true)
-  const { p, d } = props
+  const { env: p, d } = props
   return (
     <>
       {loading && <div className="loading">Loading tidal model…</div>}
@@ -147,6 +152,7 @@ export default function Viewport({ view, frame, paused, baseline, plant, fit, ..
             <TidalEnvironment {...props} ready={ready} paused={paused} />
           </Physics>
           <MangroveSeedling {...{ plant, fit }} />
+          {props.editor && <PartHandles editor={props.editor} model={props.model} />}
           {baseline && <Baseline {...baseline} />}
           {p.grid && <Ruler {...{ p, d }} />}
         </Suspense>

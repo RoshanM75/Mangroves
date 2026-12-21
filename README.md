@@ -1,6 +1,6 @@
 # Mangrove Lab
 
-A browser-based design and load-testing sandbox for a seedling shelter. Adjust a six-panel coir sleeve, inspect the propagule and roots, and compare anchoring under changing estuary conditions.
+A browser-based design and load-testing sandbox for a seedling shelter. Build a shelter from individual parts, assign materials and run two designs through the same estuary conditions. The starting geometry follows the coir sleeve and bamboo stakes in the concept. Use the results for comparative screening until you have calibrated them against a physical prototype.
 
 ![Assembled and exploded shelter reconstruction](docs/current-render.png)
 
@@ -23,45 +23,44 @@ npm run build
 npm run preview
 ```
 
-For the optional headless integration test, run `npm run test:browser` after building. It uses a locally installed Chromium at `/usr/bin/chromium` or the executable given by `CHROMIUM_PATH`. It serves the built app on a local project subpath, runs a storm, changes growth, reads all three downloads and checks mobile controls and failure detection. The pinned Rapier compatibility package can log a WebAssembly initialization deprecation warning.
+For the optional headless integration tests, run `npm run test:browser` and `npm run test:studio` after building. Each uses a locally installed Chromium at `/usr/bin/chromium` or the executable given by `CHROMIUM_PATH`. They serve the built app on a local project subpath and check desktop and mobile controls, storms, debris, failure, CAD files, JSON, material editing, undo, saved comparisons and site import. The pinned Rapier compatibility package can log a WebAssembly initialization deprecation warning.
 
 ### GitHub Pages
 
 [Open Mangrove Lab](https://roshanm75.github.io/Mangroves/)
 
-GitHub Pages publishes from the root of `main`. Vite uses `src/index.html` for development. The root `index.html` and `site/` are generated production files. After editing the app, run `npm run build:pages` and commit those outputs with the source changes. GitHub publishes the update when the commit lands on `main`. The separate `npm run build` command produces a portable `dist/` folder for local testing.
+GitHub Pages publishes from the root of `main`. Vite uses `src/index.html` for development. The root `index.html` and `site/` are generated production files. After editing the app, run `npm run build:pages` and commit those outputs with the source changes. GitHub publishes the update when the commit lands on `main`. The separate `npm run build` command produces a portable `dist/` folder for local testing. Run `npm run test:studio -- --pages` after `npm run build:pages` to check the exact root HTML and generated assets at `/Mangroves/`.
 
 All rendering, textures, physics and file generation run locally. The dependencies are open source. Vite writes package notices to `dist/third-party-licenses.md` during the build. Additional notices are in `public/licenses`. No paid API, account key, analytics or remote model is used. GitHub applies its own Codespaces compute and storage allowances. Check your plan and stop unused codespaces to conserve quota.
 
-## Run a comparison
+## Review a design
 
-1. Start with **Shelter geometry** and **Anchoring**. The width and opening measure across opposing hexagon flats. Click a number to type or use the slider. Opening and insertion are limited by wall land and stake length. Height measures the sleeve including its collar, excluding the stakes.
-2. Under **Seedling growth**, select a stage to initialize the stem, canopy and root sliders. Adjust them independently. Red components indicate contact. Use **Grid** for 5 cm squares and a 1 cm ruler, **X-ray** for buried roots, or **Explode** to separate fabrication parts. The focus button fits the current design.
-3. In **Team Compare**, pin a blue wireframe at the installed position. Change a dimension and inspect the difference. **Share** copies the current configuration as URL parameters. Use a deployed URL for access by other people. Camera pose, transient motion, event history and pinned comparisons stay local.
-4. In **Tidal environment**, raise water to 0.25 m, keep current at 0.45 m/s, and trigger a surge. Repeat with weaker grip, 10 cm scour and 75% clogging. Driftwood follows the surface and can hit the walls or stakes. At high water it can float over the shelter. A dry bed requires raising the water before launching debris.
-5. The circular arrow by the surge control restarts the current test. Changing fabrication dimensions, material or age also starts a fresh trial. Live water, current, soil and hazard changes keep the same trial and peak. The circular arrow by **Parameters** restores all defaults.
-6. **Field & Lifecycle** tests a 95 mm tool envelope, weathering and the height of five sleeves with stakes removed. Only the reduced collar can nest. If the rim has less than 1 mm radial clearance, the pitch is one full sleeve height.
+1. In **Setup**, set the sleeve dimensions and stake length. Pick a growth stage, then adjust the plant. Use **Grid**, **X-ray**, the exploded view or the focus button to inspect the fit. Red highlights flag contact or burial. The 95 mm planting tool and stack of five are clearance estimates.
+2. In **Build**, choose a square, hexagonal, circular or tapered body. Pick an aperture pattern. Select a part in the list or in 3D. Use the move or rotate handles, snap, or enter exact values. Try removing one panel, duplicating a stake, and adding a mesh insert, brace, rib, fastener, cap, ring or root guard. Check the assembly warnings. Removing a part changes the solid model, mass, loads, collision surfaces and exports. Finish editing to resume physics.
+3. In **Materials**, start from a preset, name a recipe and enter measured properties and their source. Optional ingredient percentages use dry mass and must total 100%. Choose the assignment and **Save & apply recipe**. A selected part can have its own material. The default library contains concept estimates. Changing the recipe percentages alone cannot establish strength or permeability.
+4. In **Trials**, save a named version. Edit the design, select the saved version for comparison, choose a scenario and run both. Compare peak force, moment, anchor and strength demand, light, exposure and water speed around the stem. Check the unprotected reference as well. Use the results download to inspect the time series. **Undo** and **Redo** also work with Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z outside text inputs.
+5. Try **Thunderstorm**, **Northeast monsoon**, **Hot low tide**, **Flash flood**, **Rapid ebb** or **Spring tides**. These are synthetic stress tests. For observations select **Gauge replay**, a station, the start hour in November 2022 and an assumed bed elevation. Select weather separately. Set current and wave conditions in **Setup**. For a measured deployment, import a [site CSV](public/site-template.csv) instead.
+6. In the live viewport, trigger a surge or launch debris. Reset to rerun. Changing a physical input starts a new trial. Inspection toggles preserve the trial. The timeline rate accelerates weather and water levels, while rigid bodies and individual waves advance in simulation seconds. For longer intervals, use the matched comparison.
 
-## Interpreting the estimates
+**Share** copies a URL with parameters, recipes and the assembly. Avoid sensitive notes in shared links. Versions are stored in this browser. A local site series is omitted from the URL. Use **Export** and import the JSON in **Trials** for the full design and site records. Simulation history, camera and the pinned baseline are not restored. Older links and parameter-only specifications use the default assembly.
 
-These are comparative screening calculations. Calibrate them with measured buoyancy, pullout and flume tests before field decisions. The model omits flexible fracture, erosion transport, turbulent flow, water absorption and site-specific growth.
+## Calibration and fabrication
 
-| Quantity | Model |
+Read the [engineering notes](docs/engineering.md) for input units, [field measurements](docs/engineering.md#what-to-measure), calibration, public data, formulas, assumptions and OpenFOAM instructions. The [validation template](public/validation-template.csv) is intentionally incomplete until you enter measured forces and velocities.
+
+- JSON contains design inputs, installed dimensions, part-level materials and ingredient masses, warnings, estimated loads, seedling clearance and the maximum survived water force.
+- Binary STL uses millimetres with +Z up. GLB uses metres with +Y up and named parts. Exports use the assembled geometry at the chosen age and soak level. Reset both for a new, dry fabrication drawing. Check overlapping or disconnected parts, webs, clearances, stock and print bed size in CAD or a slicer before fabrication.
+- The OpenFOAM ZIP is a starting case for an external steady-flow simulation. Its STL uses metres. No CFD solver or external service runs inside the browser.
+
+## Code map
+
+| Area | Source |
 | --- | --- |
-| Units | Three.js and Rapier use meters, kilograms, seconds, +Y up and a fixed 1/60 s step. Input and output units appear in the interface and JSON. |
-| Mass and flotation | Integrate oriented triangles for area and volume. Sum each part including mating faces. Multiply by material density and use 640 kg/m³ for bamboo. Clip solids between the center bed height and waterline. Net downward load equals weight minus displaced water weight at 1,025 kg/m³. Negative values indicate lift. The BOM describes the upright configuration. |
-| Flow and surge | Drag uses ½ρ Cᴅ A v² with Cᴅ = 1.2 and oscillating speed. The wet projected envelope subtracts the wetted fraction of the slot zone. Clogging closes gaps and adds up to 45% drag. Surge is a 1.25 s half-sine normalized to the selected impulse on 0.05 m². Force acts at mid-depth. |
-| Anchoring | A compound rigid body uses wall and stake collision proxies. Three spring joints per stake model soil restraint. Local embedment accounts for slope and bed change. Resistance uses 0.6–7 kPa nominal pressure times embedded projected area, slope factor and squared remaining thickness fraction. Static bearing supports downward weight until release. Debris uses a buoyant rigid cylinder. |
-| Failure | Release follows zero restraint, more than 0.15 s of excessive equivalent load, 30° tilt or displacement over the greater of 4 cm and 55% of original insertion. Overturning increases demand in proportion to load height. Displacement is the 3D motion of the sleeve base center. A failed body stops at the test boundary. Peak force requires surviving an additional 0.5 s. |
-| Growth and light | Sample the curved blades, root paths and stem against the moving wall, rounded ports and collar. Burial uses the local sloped sediment plane. Daily light estimates direct access at five interior points over 24 irradiance-weighted half-hour samples. Time of day changes instantaneous shadows. It does not change the daily average. |
-| Weathering | Preset loss over 24 months scales thickness and stiffness. Root radius grows up to 1.5×. No protective force is attributed to roots without measured coupling. The coir preset represents a compressed composite. PLA loss is an illustrative scenario, not a marine degradation claim. |
+| Controls, HUD and viewport | `src/App.jsx`, `src/components/Parameters.jsx`, `src/components/studio/` |
+| Editable parts, recipes, clearance and versions | `src/lab/design.js`, `src/lab/assembly.js`, `src/lab/workspace.js` |
+| Hydrostatics, flow, soil and Rapier stepping | `src/environment/immersion.js`, `forces.js`, `support.js`, `TidalEnvironment.jsx` |
+| Weather, tides and observations | `src/environment/scenarios.js`, [source records](src/data/sources.csv) |
+| Matched comparisons and calibration | `src/lab/compare.js`, `src/lab/calibration.js` |
+| CAD, specification and OpenFOAM | `src/utils/cadExport.js`, `exportConfig.js`, `openfoam.js` |
 
-## Fabrication and extension
-
-**Export** in the header and **Fabrication & Export** in the panel use the assembled design at the selected age. Inspection transforms, environmental objects, plant, removable ties, tool, ghost copies and simulated displacement are excluded.
-
-- JSON includes every control, units, clearance, telemetry, current dimensions and maximum survived force.
-- Binary STL uses **millimeters, +Z up**. The uninterrupted sleeve and each stake form separate closed solids. Split shells in the slicer and place each part on the bed before printing. Verify minimum webs, nozzle size, supports, print volume and stock size. The full-scale default assembly spans 570 mm vertically.
-- GLB uses **meters, +Y up** with separate named panels, collar and stakes. Both formats contain triangle meshes. Use the JSON to reproduce the parametric model.
-
-The Leva schema lives in `src/components/Parameters.jsx`, presets and URL validation in `src/config.js`, and geometry, collision and export helpers in `src/utils`. The Rapier test lives in `src/environment/TidalEnvironment.jsx` with force equations in `loads.js`. See [the sketch guide](docs/sketches/README.md) to add another concept.
+See the [sketch guide](docs/sketches/README.md) to contribute another concept.

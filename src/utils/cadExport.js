@@ -1,37 +1,51 @@
 import { Group, Mesh, MeshStandardMaterial } from 'three'
-import { axial, faces, sleeveGeometry } from './geometry.js'
+import { sleeveGeometry } from './geometry.js'
 import { download } from './exportConfig.js'
 
 export function fabricationModel(d, parts, sleeve) {
   const group = new Group()
   group.name = 'Mangrove shelter'
-  const panel = new MeshStandardMaterial({ color: d.material.color, roughness: d.material.roughness })
-  const bamboo = new MeshStandardMaterial({ color: '#aba457' })
-  function add(name, geometry, material, angle = 0, offset = 0) {
-    const m = new Mesh(geometry, material)
-    m.name = name
-    m.rotation.y = angle
-    m.position.fromArray(axial(angle, offset))
-    group.add(m)
+
+  if (sleeve) {
+    const mesh = new Mesh(sleeve, new MeshStandardMaterial())
+    mesh.name = 'Sleeve'
+    group.add(mesh)
   }
-  if (sleeve) add('Sleeve', sleeve, panel)
-  else {
-    faces.forEach((angle, i) => add('Panel_' + (i + 1), parts.panel, panel, angle))
-    add('Top_collar', parts.collar, panel)
+  for (const item of parts) {
+    if (sleeve && !item.tip) continue
+    const mesh = new Mesh(
+      item.geom,
+      new MeshStandardMaterial({ color: item.material.color, roughness: item.material.roughness }),
+    )
+    mesh.name = item.label
+    group.add(mesh)
   }
-  d.stakes.forEach((angle, i) => add('Bamboo_stake_' + (i + 1), parts.stake, bamboo, angle, d.a + 0.015))
   group.updateMatrixWorld(true)
   return group
 }
-export async function exportCad({ d, parts }, format) {
-  const sleeve = format === 'stl' ? sleeveGeometry(d) : null
+export function canJoin(design, p) {
+  return (
+    design.shape === 'Hexagonal' &&
+    !design.extras.length &&
+    !Object.keys(design.overrides).length &&
+    !design.wall &&
+    !p.soak &&
+    design.pattern === 'Rounded slots' &&
+    !design.rows &&
+    !design.columns &&
+    design.shift === 12
+  )
+}
+export async function exportCad({ d, parts, design, p, model }, format) {
+  const joined = canJoin(design, p)
+  const sleeve = format === 'stl' && joined ? sleeveGeometry(d) : null
   const assembly = fabricationModel(d, parts, sleeve)
   try {
     if (format === 'stl') {
       const { STLExporter } = await import('three/addons/exporters/STLExporter.js')
       assembly.rotation.x = Math.PI / 2
       assembly.scale.setScalar(1000)
-      assembly.position.z = d.depth * 1000
+      assembly.position.z = -model.bounds.min.y * 1000
       assembly.updateMatrixWorld(true)
       download(new STLExporter().parse(assembly, { binary: true }), 'shelter-mm.stl', 'model/stl')
     } else {

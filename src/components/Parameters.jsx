@@ -1,3 +1,4 @@
+import Studio, { Toolbar, History } from './Studio.jsx'
 import React, { useEffect, useRef } from 'react'
 import { button, folder, LevaPanel, useControls, useCreateStore } from 'leva'
 import { createPlugin, useInputContext } from 'leva/plugin'
@@ -13,11 +14,30 @@ const groups = {
     'grip',
     'water',
     'velocity',
+    'direction',
+    'salinity',
+    'temp',
+    'wave',
+    'period',
+    'waveDir',
     'surge',
     'Trigger Storm Surge',
     'Reset Simulation',
   ],
-  'Coastal Hazards': ['Launch Floating Debris', 'clog', 'scour', 'time'],
+  'Coastal Hazards': [
+    'Launch Floating Debris',
+    'object',
+    'driftMass',
+    'driftLength',
+    'driftBearing',
+    'driftSpeed',
+    'clog',
+    'scour',
+    'erosion',
+    'settling',
+    'wrack',
+    'time',
+  ],
   'Field & Lifecycle': ['tool', 'nesting', 'age'],
   'Fabrication & Export': [
     'explode',
@@ -28,6 +48,21 @@ const groups = {
     'Download .GLB',
   ],
   'Team Compare': ['Pin Current as Baseline Ghost', 'Clear Baseline', 'Copy Share Link'],
+  'Weather & replay': [
+    'scenario',
+    'station',
+    'weather',
+    'bed',
+    'hour',
+    'rate',
+    'wind',
+    'windDir',
+    'rain',
+    'air',
+    'heatDelta',
+    'heatLimit',
+  ],
+  Calibration: ['soak', 'lateral', 'adhesion', 'shielding', 'dragScale', 'resistance', 'flex'],
 }
 const theme = {
   colors: {
@@ -133,6 +168,7 @@ export function useParameters(actions) {
   const [values, set] = useControls(
     () => {
       const initial = readConfig(window.location.search)
+      if (initial.scenario === 'Site CSV') initial.scenario = 'Manual'
       const entry = (name) => {
         if (!fields[name]) return { ...button(() => actions.current[name]()), label: name }
         const onChange =
@@ -140,7 +176,11 @@ export function useParameters(actions) {
             ? (v, path, ctx) => {
                 if (ctx.fromPanel) queueMicrotask(() => actions.current.set(stages[v]))
               }
-            : undefined
+            : name === 'material'
+              ? (v, path, ctx) => {
+                  if (ctx.fromPanel) queueMicrotask(() => actions.current.resetWall())
+                }
+              : undefined
         return metric({
           value: { name, initial: initial[name] },
           label: fields[name].label,
@@ -168,7 +208,7 @@ export function useParameters(actions) {
   return { store, p, set }
 }
 
-export default function Parameters({ store, reset, close }) {
+export default function Parameters({ store, reset, close, ws, ...props }) {
   const panel = useRef()
   useEffect(() => {
     // Leva folder titles are clickable divs. Make them keyboard reachable too.
@@ -200,8 +240,9 @@ export default function Parameters({ store, reset, close }) {
     <aside className="panel parameters" ref={panel}>
       <div className="heading">
         <SlidersHorizontal />
-        Parameters
+        {ws.tab === 'Setup' ? 'Parameters' : ws.tab === 'Build' ? 'Assembly' : ws.tab}
         <span className="spacer" />
+        <History ws={ws} />
         <button title="Restore defaults" aria-label="Restore defaults" onClick={reset}>
           <RotateCcw />
         </button>
@@ -209,9 +250,11 @@ export default function Parameters({ store, reset, close }) {
           <X />
         </button>
       </div>
-      <div className="folders">
+      <Toolbar ws={ws} />
+      <div className="folders" hidden={ws.tab !== 'Setup'}>
         <LevaPanel theme={theme} store={store} fill flat titleBar={false} hideCopyButton />
       </div>
+      {ws.tab !== 'Setup' && <Studio ws={ws} {...props} />}
     </aside>
   )
 }

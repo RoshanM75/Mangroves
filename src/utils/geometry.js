@@ -5,8 +5,6 @@ export const PITCH = Math.PI / 3
 export const faces = Array.from({ length: 6 }, (_, i) => PITCH * (i + 0.5))
 export const tan30 = Math.tan(PITCH / 2)
 export const stakeRadius = 0.014
-export const bambooDensity = 640
-export const rho = 1025
 export const g = 9.81
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 export const axial = (angle, r, y = 0) => [Math.sin(angle) * r, y, Math.cos(angle) * r]
@@ -78,7 +76,7 @@ export function dimensions(p) {
   }
 }
 
-function builder() {
+export function builder() {
   const points = []
   function tri(a, b, c, back = false) {
     points.push(...a, ...(back ? c : b), ...(back ? b : c))
@@ -100,7 +98,7 @@ function builder() {
   return { tri, quad, finish }
 }
 
-function ellipseCorners({ x, y, w, l, rx, ry }, z) {
+export function ellipseCorners({ x, y, w, l, rx, ry }, z) {
   return [
     [-1, -1],
     [1, -1],
@@ -217,8 +215,9 @@ function collarProfile({ a, t, b, h, H }) {
 export function collarGeometry(d) {
   const { quad, finish } = builder()
   const profile = collarProfile(d)
-  for (let i = 0; i < 6; i++) {
-    const pt = ([r, y], side) => axial((i + side) * PITCH, r / Math.cos(PITCH / 2), y)
+  const pitch = (Math.PI * 2) / (d.n || 6)
+  for (let i = 0; i < (d.n || 6); i++) {
+    const pt = ([r, y], side) => axial((i + side) * pitch, r / Math.cos(pitch / 2), y)
     profile.forEach((v, k) => {
       const next = profile[(k + 1) % profile.length]
       quad(pt(v, 0), pt(v, 1), pt(next, 1), pt(next, 0))
@@ -226,8 +225,8 @@ export function collarGeometry(d) {
   }
   return finish()
 }
-export function stakeGeometry({ L, depth }) {
-  const r = stakeRadius
+export function stakeGeometry({ L, depth, radius = stakeRadius, bore = 0 }) {
+  const r = radius
   const profile = [
     [0, 0],
     [r, 0.048],
@@ -235,6 +234,18 @@ export function stakeGeometry({ L, depth }) {
   for (let y = 0.11; y < L - 0.025; y += 0.112)
     profile.push([r, y - 0.004], [r + 0.001, y - 0.002], [r + 0.001, y + 0.001], [r, y + 0.003])
   profile.push([r, L - 0.002], [r - 0.001, L], [r * 0.67, L], [r * 0.67, L - 0.015], [0, L - 0.015])
+  if (bore > 0) {
+    const inner = (r * bore) / 100
+    profile.splice(
+      0,
+      profile.length,
+      [inner, (0.048 * bore) / 100],
+      [r, 0.048],
+      [r, L],
+      [inner, L],
+      [inner, (0.048 * bore) / 100],
+    )
+  }
   const lathe = new LatheGeometry(
     profile.map(([x, y]) => new Vector2(x, y - depth)),
     24,
@@ -286,24 +297,4 @@ export function measure(geom, water) {
     for (let k = 2; k < below.length; k++) wet += flux(below[0], below[k - 1], below[k], water)
   }
   return { area, volume, wet: Math.max(0, wet) }
-}
-export function bill(d, parts, p) {
-  const bed = p.scour / 100
-  let mass = 0,
-    area = 0,
-    volume = 0,
-    wet = 0
-  const masses = {}
-  for (const [key, geom] of Object.entries(parts)) {
-    const count = key === 'panel' ? 6 : key === 'stake' ? p.count : 1
-    const m = measure(geom, p.water)
-    const buried = measure(geom, Math.min(bed, p.water)).wet
-    masses[key] = m.volume * (key === 'stake' ? bambooDensity : d.material.density)
-    mass += count * masses[key]
-    area += count * m.area
-    volume += count * m.volume
-    if (p.water > 0) wet += count * Math.max(0, m.wet - buried)
-  }
-  const buoyancy = wet * rho * g
-  return { mass, area, volume, buoyancy, net: mass * g - buoyancy, masses }
 }

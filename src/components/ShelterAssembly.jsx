@@ -1,145 +1,88 @@
-import React, { useEffect, useMemo } from 'react'
-import { CatmullRomCurve3, Color, Vector3 } from 'three'
-import { axial, faces, makeParts, PITCH, stakeRadius } from '../utils/geometry.js'
+import React, { useMemo, useEffect } from 'react'
+import { Color, CatmullRomCurve3, Vector3 } from 'three'
 import { grain, randomSequence } from '../utils/textures.js'
+import { assemble } from '../lab/assembly.js'
+import { axial } from '../utils/geometry.js'
 
-export function useParts(d) {
-  const parts = useMemo(() => makeParts(d), [d])
-  useEffect(() => () => Object.values(parts).forEach((g) => g.dispose()), [parts])
-  return parts
+export function useModel(p, design) {
+  const model = useMemo(
+    () => assemble(p, design),
+    [
+      design,
+      p.width,
+      p.height,
+      p.opening,
+      p.thickness,
+      p.openness,
+      p.count,
+      p.length,
+      p.insertion,
+      p.age,
+      p.material,
+      p.soak,
+    ],
+  )
+  useEffect(() => () => model.dispose(), [model])
+  return model
 }
-
-function Finish({ d, p, bamboo = false, ghost }) {
+function Finish({ p, item, ghost, selected }) {
   if (ghost || p.xray)
     return (
       <meshBasicMaterial
         wireframe
         transparent
-        opacity={ghost === 'stack' ? 0.11 : ghost ? 0.24 : 0.46}
-        color={ghost === 'baseline' ? '#106ed7' : '#087568'}
+        opacity={ghost === 'stack' ? 0.13 : ghost ? 0.25 : 0.51}
         depthWrite={false}
+        color={selected ? '#f67c16' : ghost === 'baseline' ? '#106ed7' : '#087568'}
       />
     )
-  const organic = !['Biodegradable PLA', 'HDPE'].includes(p.material)
-  const map = bamboo ? grain('bamboo') : organic ? grain('fiber') : null
-  const color = new Color(bamboo ? '#a8a34a' : d.material.color).lerp(
-    new Color('#888178'),
-    (1 - d.remaining) * 0.83,
-  )
+  const { material, retention } = item
+  const map =
+    material.name === 'Bamboo'
+      ? grain('bamboo')
+      : ['HDPE', 'Biodegradable PLA'].includes(material.name)
+        ? null
+        : grain('fiber')
+  const color = new Color(material.color).lerp(new Color('#888178'), (1 - retention) * 0.8)
   return (
     <meshStandardMaterial
       color={color}
-      roughness={bamboo ? 0.65 : d.material.roughness}
+      roughness={material.roughness}
       map={map}
       bumpMap={map}
-      bumpScale={bamboo ? 0.0004 : 0.0013}
+      bumpScale={item.tip ? 0.0004 : 0.0013}
+      emissive={selected ? '#bc5a09' : '#000'}
+      emissiveIntensity={0.62}
     />
   )
 }
-
-function PanelSet({ p, d, parts, ghost, offset }) {
-  return (
-    <>
-      {faces.map((angle, i) => (
-        <mesh
-          name={'Panel ' + (i + 1)}
-          castShadow={!ghost}
-          receiveShadow
-          key={i}
-          geometry={parts.panel}
-          rotation-y={angle}
-          position={axial(angle, offset * 0.17)}
-        >
-          <Finish {...{ p, d, ghost }} />
-        </mesh>
-      ))}
-      <mesh
-        name="Collar"
-        geometry={parts.collar}
-        castShadow={!ghost}
-        receiveShadow
-        position-y={offset * 0.075}
-      >
-        <Finish {...{ p, d, ghost }} />
-      </mesh>
-    </>
-  )
-}
-function Anchors({ p, d, parts, ghost, offset }) {
-  return d.stakes.map((angle, i) => (
-    <group key={i} position={axial(angle, d.a + stakeRadius + 0.001 + offset * 0.32)}>
-      <mesh name={'Bamboo stake ' + (i + 1)} geometry={parts.stake} castShadow={!ghost} receiveShadow>
-        <Finish {...{ p, d, ghost }} bamboo />
-      </mesh>
-      {!ghost &&
-        !p.xray &&
-        Array.from({ length: Math.floor((d.L - 0.025) / 0.112) }, (_, k) => (
-          <mesh key={k} position-y={0.11 + k * 0.112 - d.depth}>
-            <cylinderGeometry args={[0.0151, 0.0151, 0.0025, 24]} />
-            <meshStandardMaterial color="#626027" />
-          </mesh>
-        ))}
-    </group>
-  ))
-}
-// Removable lashings are field hardware, excluded from fabrication solids.
-function Lashings({ d }) {
-  const curve = useMemo(() => {
-    const path = []
-    for (const a of faces) {
-      path.push(new Vector3(...axial(a - PITCH / 2, (d.a + 0.001) * 1.155)))
-      if (d.stakes.includes(a)) {
-        const center = new Vector3(...axial(a, d.a + 0.015))
-        for (let k = -3; k <= 3; k++)
-          path.push(center.clone().add(new Vector3(...axial(a + k * 0.57, 0.016))))
-      } else path.push(new Vector3(...axial(a, d.a + 0.001)))
-    }
-    return new CatmullRomCurve3(path, true, 'catmullrom', 0.15)
-  }, [d])
-  const high = Math.min(d.h - 0.015, d.L - d.depth - 0.018)
-  return (high > 0.09 ? [0.034, high] : [high]).map((y) => (
-    <group key={y} position-y={y}>
-      {[-1, 0, 1].map((i) => (
-        <mesh castShadow key={i} position-y={i * 0.003}>
-          <tubeGeometry args={[curve, 144, 0.00155, 5, true]} />
-          <meshStandardMaterial roughness={0.97} color={i ? '#77522d' : '#4f351f'} />
-        </mesh>
-      ))}
-    </group>
-  ))
-}
-
-function Wrack({ p, d, offset }) {
+function Wrack({ item, d, clog }) {
   const strands = useMemo(() => {
-    const rand = randomSequence()
-    return faces.flatMap((a, i) =>
-      Array.from({ length: 28 }, (_, k) => {
-        const y = d.bottom + d.zone * rand(),
-          x = d.W * (rand() - 0.5)
-        const points = Array.from(
-          { length: 7 },
-          (_, j) =>
-            new Vector3(
-              x + 0.01 * Math.sin(j + k),
-              y + 0.032 * Math.sin(j * 0.67 + i) - 0.008 * j,
-              d.a + 0.004 + 0.008 * rand(),
-            ),
-        )
-        return { a, curve: new CatmullRomCurve3(points), color: ['#534d13', '#354916', '#787023'][k % 3], k }
-      }),
-    )
-  }, [d])
-  return strands.map(
-    ({ a, curve, color, k }, i) =>
-      k < p.clog * 0.28 && (
-        <group key={i} rotation-y={a} position={axial(a, offset * 0.17)}>
-          <mesh castShadow>
-            <tubeGeometry args={[curve, 12, 0.0045, 5, false]} />
-            <meshStandardMaterial color={color} roughness={0.49} />
-          </mesh>
-        </group>
-      ),
-  )
+    const rand = randomSequence(19 + item.index)
+    return Array.from({ length: Math.max(3, Math.round(65 / d.n)) }, (_, k) => {
+      const point = item.center.clone()
+      const angle = item.angle
+      const v = new Vector3(...axial(angle, 1)),
+        side = new Vector3(v.z, 0, -v.x)
+      const x = (rand() - 0.5) * d.W,
+        y = (rand() - 0.55) * item.size.y * 0.75
+      return new CatmullRomCurve3(
+        Array.from({ length: 8 }, (_, j) =>
+          point
+            .clone()
+            .addScaledVector(side, x + 0.012 * Math.sin(j + k))
+            .addScaledVector(v, 0.004 + 0.005 * rand() + item.thickness * 0.5 + ((d.top - d.a) * y) / d.h)
+            .add(new Vector3(0, y + 0.025 * Math.sin(j * 0.72 + k) - 0.004 * j, 0)),
+        ),
+      )
+    })
+  }, [item, d])
+  return strands.slice(0, Math.ceil((strands.length * clog) / 100)).map((path, i) => (
+    <mesh key={i}>
+      <tubeGeometry args={[path, 10, 0.0035, 4, false]} />
+      <meshStandardMaterial color={['#4b5716', '#70782e', '#4f4e0f'][i % 3]} />
+    </mesh>
+  ))
 }
 function PlantingTool({ d }) {
   return (
@@ -155,30 +98,54 @@ function PlantingTool({ d }) {
     </group>
   )
 }
-
-export function Baseline({ d, p }) {
-  const parts = useParts(d)
-  return <ShelterAssembly {...{ d, p, parts }} ghost="baseline" />
+export function Baseline({ p, design }) {
+  const model = useModel(p, design)
+  return <ShelterAssembly model={model} p={p} ghost="baseline" />
 }
-export default function ShelterAssembly({ p, d, parts, ghost }) {
+export default function ShelterAssembly({ p, model, ghost, selected, select }) {
+  const { parts, d } = model
   const offset = ghost ? 0 : p.explode / 100
   return (
     <group>
-      <PanelSet {...{ d, p, parts, ghost, offset }} />
-      <Anchors {...{ d, p, parts, ghost, offset }} />
-      {!ghost && (
-        <>
-          {!p.xray && !offset && <Lashings d={d} />}
-          {p.tool && <PlantingTool d={d} />}
-          {p.clog > 0 && <Wrack {...{ p, d, offset }} />}
-          {p.nesting &&
-            [1, 2, 3, 4].map((k) => (
-              <group key={k} position-y={d.pitch * k}>
-                <PanelSet {...{ d, p, parts }} ghost="stack" offset={0} />
-              </group>
-            ))}
-        </>
-      )}
+      {parts.map((item) => {
+        if (ghost === 'stack' && item.tip) return null
+        const pos = ['Collar', 'Top cap', 'Reinforcement ring'].includes(item.kind)
+          ? [0, 0.12 * offset, 0]
+          : axial(item.angle, (item.tip ? 0.32 : 0.17) * offset)
+        return (
+          <group key={item.id} position={pos}>
+            <mesh
+              name={item.label}
+              geometry={item.geom}
+              castShadow={!ghost}
+              receiveShadow={!ghost}
+              onClick={
+                ghost
+                  ? undefined
+                  : (e) => {
+                      if (e.delta < 5) {
+                        e.stopPropagation()
+                        select(item.id)
+                      }
+                    }
+              }
+            >
+              <Finish p={p} item={item} ghost={ghost} selected={!ghost && selected === item.id} />
+            </mesh>
+            {!ghost && p.clog > 0 && item.openness > 0 && !p.xray && (
+              <Wrack item={item} d={d} clog={p.clog} />
+            )}
+          </group>
+        )
+      })}
+      {!ghost && p.tool && <PlantingTool d={d} />}
+      {!ghost &&
+        p.nesting &&
+        [1, 2, 3, 4].map((i) => (
+          <group key={i} position-y={i * d.pitch}>
+            <ShelterAssembly {...{ p, model }} ghost="stack" />
+          </group>
+        ))}
     </group>
   )
 }

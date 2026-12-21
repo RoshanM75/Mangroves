@@ -153,10 +153,11 @@ void main(){
 }`
 const waterFragment = `
 varying vec3 vPos;
-uniform float t,level,bed,slope,speed;
+uniform float t,level,bed,slope,speed,bearing;
 uniform vec3 light;
 uniform bool side;
 float waves(vec2 p){
+  p=mat2(sin(bearing),cos(bearing),-cos(bearing),sin(bearing))*p;
   p.x-=t*(.022+.11*speed);
   return sin(p.x*48.+sin(p.y*39.+t)*1.7+t)*.0024
     + sin(p.y*76.+p.x*25.-t*2.+sin(p.x*44.))*.0018
@@ -173,12 +174,12 @@ void main(){
   float l=pow(max(0.,dot(n,normalize(eye+vec3(light.x*.35,.6,-.86)))),340.);
   float ripple=smoothstep(.002,.006,h);
   vec3 teal=mix(vec3(.012,.18,.18),vec3(.13,.69,.72),clamp(.45+h*58.+n.z*.45,0.,1.));
-  float alpha=.65;
+  float alpha=mix(.65,.24,smoothstep(.10,.38,depth));
   if(side){
     float waterline=(1.-smoothstep(0.,.004,level-vPos.y+h*.48));
     teal=mix(vec3(.008,.14,.14),vec3(.07,.47,.49),.94-clamp((level-vPos.y)*8.,0.,.8));
     teal+=.05*h*100.+waterline*.43;
-    alpha=.8;
+    alpha=mix(.8,.32,smoothstep(.1,.36,depth));
   }else{
     float rim=smoothstep(.485,.49,length(p));
     teal+=.15*ripple+.66*l+rim*.42;
@@ -192,16 +193,19 @@ function Water({ p, slope, scour, paused }) {
   const uniforms = useMemo(
     () => ({
       t: { value: 0 },
+      bearing: { value: (p.direction * Math.PI) / 180 },
       speed: { value: p.velocity },
       light: { value: sunDirection(p.time) },
       bed: { value: scour },
       slope: { value: slope },
       level: { value: p.water },
     }),
-    [p.velocity, p.time, p.water, scour, slope],
+    [p.direction, p.velocity, p.time, p.water, scour, slope],
   )
+  const ticks = useRef(0)
   useFrame((_, dt) => {
-    if (!paused) uniforms.t.value += Math.min(dt, 0.5)
+    if (!paused) ticks.current += Math.min(dt, 0.5)
+    uniforms.t.value = ticks.current
   })
   const h = Math.max(0.001, p.water - scour + Math.abs(slope) * RADIUS + 0.012)
   const params = {
@@ -226,21 +230,26 @@ function Water({ p, slope, scour, paused }) {
 }
 
 export default function Terrain({ p, d, paused }) {
-  const floor = bottomY(d, p),
-    scour = p.scour / 100,
+  const scour = Math.round(p.scour * 4) / 400,
+    floor = bottomY(d, { ...p, scour: scour * 100 }),
     slope = Math.tan((p.slope * Math.PI) / 180)
   const bed = useMemo(
     () => [false, true].map((side) => bedGeometry(floor, scour, slope, side)),
     [floor, scour, slope],
   )
   useEffect(() => () => bed.forEach((g) => g.dispose()), [bed])
-  const sun = sunDirection(p.time).multiplyScalar(2)
+  const sun = sunDirection(Math.min(18, Math.max(6, p.time))).multiplyScalar(2)
+  const daylight = p.time >= 6 && p.time <= 18
+  const cloud = Math.min(0.68, p.rain * 0.012)
   return (
     <>
-      <hemisphereLight args={['#fffefa', '#e2e6ee', 1.68]} />
+      {p.rain > 0 && <Rain p={p} paused={paused} />}
+      <hemisphereLight
+        args={[p.air >= 35 ? '#ffe1b5' : '#fffefa', '#e2e6ee', daylight ? 1.68 - cloud : 0.45]}
+      />
       <directionalLight
         position={sun}
-        intensity={1 + (2.1 * sun.y) / 2}
+        intensity={daylight ? (1 + (2.1 * sun.y) / 2) * (1 - cloud) : 0}
         color="#fff6da"
         castShadow
         shadow-mapSize={[1024, 1024]}
@@ -253,7 +262,7 @@ export default function Terrain({ p, d, paused }) {
         shadow-camera-near={0.1}
         shadow-camera-far={5}
       />
-      <directionalLight intensity={1.12} position={[1, 1, -2]} color="#ebfaff" />
+      <directionalLight intensity={daylight ? 1.12 : 0.35} position={[1, 1, -2]} color="#ebfaff" />
       {bed.map((geo, i) => (
         <mesh key={i} geometry={geo} receiveShadow>
           <meshStandardMaterial
@@ -275,7 +284,50 @@ export default function Terrain({ p, d, paused }) {
           <Reeds {...{ scour, slope }} />
         </>
       )}
-      {p.water > 0 && !p.xray && <Water {...{ p, slope, scour, paused }} />}
+      {p.water > scour - Math.abs(slope) * RADIUS && !p.xray && <Water {...{ p, slope, scour, paused }} />}
     </>
+  )
+}
+
+function Rain({ p, paused }) {
+  const points = useMemo(() => {
+    const rand = randomSequence(172)
+    const points = []
+    for (let i = 0; i < 600; i++) {
+      const r = 0.48 * Math.sqrt(rand()),
+        a = rand() * Math.PI * 2,
+        y = rand()
+      points.push(Math.cos(a) * r, y, Math.sin(a) * r, Math.cos(a) * r, y + 0.027, Math.sin(a) * r)
+    }
+    return new Float32BufferAttribute(points, 3)
+  }, [])
+  const phase = useMemo(() => points.clone(), [points])
+  const ref = useRef(),
+    t = useRef(0)
+  useFrame((_, dt) => {
+    if (!paused) t.current += Math.min(0.1, dt)
+    const count = Math.ceil(Math.min(p.rain * 8, 600))
+    const ang = (p.windDir * Math.PI) / 180,
+      lean = Math.min(0.045, p.wind * 0.002)
+    for (let k = 0; k < count * 2; k += 2) {
+      const y = 1.12 - ((phase.getY(k) + t.current * 1.1) % 1.12) + Math.max(0, p.water)
+      points.setY(k, y)
+      points.setXYZ(
+        k + 1,
+        points.getX(k) - lean * Math.sin(ang),
+        y + 0.029,
+        points.getZ(k) + lean * Math.cos(ang),
+      )
+    }
+    points.needsUpdate = true
+    ref.current.setDrawRange(0, count * 2)
+  })
+  return (
+    <lineSegments frustumCulled={false}>
+      <bufferGeometry ref={ref}>
+        <primitive object={points} attach="attributes-position" />
+      </bufferGeometry>
+      <lineBasicMaterial color="#4287a2" transparent opacity={0.4} depthWrite={false} />
+    </lineSegments>
   )
 }
