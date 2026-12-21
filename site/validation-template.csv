@@ -1,0 +1,4 @@
+role,water_m,speed_m_s,toward_deg,drag_N,inside_m_s,net_down_N
+fit,0.1,0.14,90,,,
+fit,0.25,0.4,90,,,
+check,0.2,0.25,270,,,
