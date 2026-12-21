@@ -27,12 +27,15 @@ import Parameters, { useParameters } from './components/Parameters.jsx'
 import Telemetry from './components/Telemetry.jsx'
 import Viewport from './components/Viewport.jsx'
 import { usePlant } from './components/MangroveSeedling.jsx'
-import { useParts } from './components/ShelterAssembly.jsx'
-import { defaults, queryFor } from './config.js'
-import { dimensions, bill } from './utils/geometry.js'
-import { dailyAccess, clearance } from './utils/clearance.js'
+import { useModel } from './components/ShelterAssembly.jsx'
+import { defaults } from './config.js'
+import { blank } from './lab/design.js'
+import { liveClearance, access } from './lab/assembly.js'
+import { useWorkspace } from './lab/workspace.js'
+import { loads } from './environment/forces.js'
+import { scenario, wave, labelTime } from './environment/scenarios.js'
 import { initialReading } from './environment/loads.js'
-import { exportConfig } from './utils/exportConfig.js'
+import { exportConfig, download } from './utils/exportConfig.js'
 import { exportCad } from './utils/cadExport.js'
 
 function Header({ share, save }) {
@@ -43,7 +46,7 @@ function Header({ share, save }) {
       <h1>Mangrove Lab</h1>
       <span className="divider" />
       <span className="project">Shelter Sandbox</span>
-      <span className="version">MVP 01</span>
+      <span className="version">MVP 02</span>
       <span className="spacer" />
       <button className="outline" onClick={share} aria-label="Share">
         <Link2 />
@@ -65,7 +68,7 @@ function Header({ share, save }) {
         </button>
         {open && (
           <div className="panel menu">
-            {['json', 'stl', 'glb'].map((f, i) => (
+            {['json', 'stl', 'glb', 'OpenFOAM'].map((f, i) => (
               <button
                 key={f}
                 onClick={() => {
@@ -74,7 +77,7 @@ function Header({ share, save }) {
                 }}
               >
                 {i === 0 ? <FileJson /> : <Box />}
-                {['Export MVP Spec (JSON)', 'Download .STL', 'Download .GLB'][i]}
+                {['Export MVP Spec (JSON)', 'Download .STL', 'Download .GLB', 'OpenFOAM case (ZIP)'][i]}
               </button>
             ))}
           </div>
@@ -87,7 +90,29 @@ function Header({ share, save }) {
 export default function App() {
   const actions = useRef({}),
     commands = useRef({})
-  const { store, p, set } = useParameters(actions)
+  const { store, p: inputs, set } = useParameters(actions)
+  const ws = useWorkspace(inputs, set, notify)
+  const [mode, setMode] = useState(''),
+    [snap, setSnap] = useState(true)
+  Object.assign(ws, { mode, setMode, snap, setSnap })
+  const plant = usePlant(inputs)
+  const crown = useMemo(
+    () =>
+      Math.max(
+        ...plant.map(({ geometry }) => {
+          geometry.computeBoundingBox()
+          return geometry.boundingBox.max.y
+        }),
+      ),
+    [plant],
+  )
+  ws.crown = crown
+  const p = {
+    ...inputs,
+    crown,
+    scenario: inputs.scenario === 'Site CSV' && !ws.site ? 'Manual' : inputs.scenario,
+  }
+  const { design, data } = ws
   const [trial, newTrial] = useState(0),
     [reading, report] = useState(initialReading)
   const [debris, launch] = useState(0),
@@ -99,28 +124,43 @@ export default function App() {
     [wide, expand] = useState(false)
   const [message, toast] = useState(''),
     timer = useRef()
-  const d = useMemo(
-    () => dimensions(p),
-    [
-      p.width,
-      p.height,
-      p.thickness,
-      p.material,
-      p.openness,
-      p.opening,
-      p.insertion,
-      p.length,
-      p.count,
-      p.age,
-    ],
+  const model = useModel(p, design)
+  const { d, parts } = model
+  const { grid, xray, explode, tool, nesting, ...physical } = p
+  const experimentKey = useMemo(
+    () => JSON.stringify([trial, physical, design, ws.site]),
+    [trial, JSON.stringify(physical), design, ws.site],
   )
-  const parts = useParts(d)
-  const bom = useMemo(() => bill(d, parts, p), [d, parts, p.water, p.scour])
-  const light = useMemo(() => dailyAccess(d, p), [d, p.stem, p.clog])
-  const plant = usePlant(p)
-  const fit = useMemo(() => clearance(plant, d, p, reading), [plant, d, p.slope, p.scour, reading])
-  const spec = { p, d, parts, bom, reading, fit, light }
-  const query = queryFor(p)
+  const initial = useMemo(() => {
+    const env = wave(scenario(p, 0, data), 0)
+    return { env, load: loads(model, env) }
+  }, [experimentKey, ws.site])
+  const env = { ...(reading.env || initial.env), grid, xray, explode, tool, nesting }
+  const load = reading.load || initial.load
+  const bom = { ...model.bom, net: load.net, buoyancy: load.buoyancy }
+  const light = useMemo(() => access(model, env), [model, p.stem, Math.round(env.clog)])
+  const fit = useMemo(
+    () => liveClearance(plant, model, env, reading),
+    [plant, model, reading, p.slope, p.scour],
+  )
+  const spec = { p, d, parts, bom, reading, fit, light, design, model, load, env, site: ws.site }
+  const query = ws.query
+  const editing = ws.tab === 'Build' && !!mode
+  const stopped = paused || editing || reading.ended
+  const select = (id) => {
+    ws.select(id)
+    ws.open('Build')
+    if (innerWidth <= 980) show('left')
+  }
+  useEffect(() => {
+    if (ws.tab !== 'Build' || !model.parts.some((e) => e.id === ws.id)) setMode('')
+  }, [ws.tab, ws.id, model])
+  useEffect(() => {
+    if (inputs.scenario === 'Site CSV' && !ws.site) {
+      set({ scenario: 'Manual' })
+      notify('Import a site CSV from Trials first')
+    }
+  }, [inputs.scenario, ws.site])
   useEffect(() => {
     const id = setTimeout(() => window.history.replaceState(null, '', '?' + query + location.hash), 120)
     return () => clearTimeout(id)
@@ -130,29 +170,17 @@ export default function App() {
       if (e.key === 'Escape') {
         show('')
         expand(false)
+        setMode('')
       }
     }
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [])
-  const experimentKey = [
-    trial,
-    p.height,
-    p.width,
-    p.thickness,
-    p.opening,
-    p.openness,
-    p.material,
-    p.length,
-    p.count,
-    p.insertion,
-    p.age,
-  ].join('/')
   useEffect(() => {
     report(initialReading())
     launch(0)
     commands.current = {}
-  }, [experimentKey])
+  }, [experimentKey, ws.site, editing])
   function notify(text) {
     clearTimeout(timer.current)
     toast(text)
@@ -163,7 +191,8 @@ export default function App() {
     pause(false)
   }
   function restore() {
-    set(defaults)
+    ws.restore({ p: defaults, design: blank, site: null })
+    ws.open('Setup')
     reset()
     pin(null)
     look('Perspective')
@@ -175,7 +204,7 @@ export default function App() {
       notify('Reset the simulation to start another test')
       return
     }
-    if (!p.water || p.scour / 100 >= p.water) {
+    if (env.scour / 100 >= env.water) {
       notify('Raise the water above the mud first')
       return
     }
@@ -184,8 +213,10 @@ export default function App() {
     show('')
   }
   async function share() {
+    if (p.scenario === 'Site CSV') return notify('Use JSON export to include local site data')
     const url = new URL(location.href)
     url.search = query
+    if (url.href.length > 8000) return notify('This design needs a JSON export for reliable sharing')
     try {
       await navigator.clipboard.writeText(url.href)
       notify('Configuration link copied')
@@ -196,7 +227,10 @@ export default function App() {
   async function save(format) {
     try {
       if (format === 'json') exportConfig(spec)
-      else await exportCad(spec, format)
+      else if (format === 'OpenFOAM') {
+        const { openFoamCase } = await import('./utils/openfoam.js')
+        download(openFoamCase(spec), 'shelter-flow.zip', 'application/zip')
+      } else await exportCad(spec, format)
       notify(format.toUpperCase() + ' exported')
     } catch (error) {
       notify('Export failed · ' + error.message)
@@ -204,10 +238,11 @@ export default function App() {
   }
   actions.current = {
     set,
+    resetWall: () => ws.update({ wall: '' }),
     'Trigger Storm Surge': surge,
     'Reset Simulation': reset,
     'Launch Floating Debris': () => {
-      if (!p.water || p.water <= p.scour / 100) {
+      if (env.water <= env.scour / 100) {
         notify('Raise the water above the mud first')
         return
       }
@@ -216,13 +251,15 @@ export default function App() {
         return
       }
       commands.current.impact = false
+      commands.current.impulse = 0
       launch((i) => i + 1)
+      setMode('')
       pause(false)
       show('')
-      notify('Driftwood launched')
+      notify(p.object + ' launched')
     },
     'Pin Current as Baseline Ghost': () => {
-      pin({ d, p })
+      pin({ design, p })
       notify('Baseline pinned')
     },
     'Clear Baseline': () => pin(null),
@@ -237,7 +274,7 @@ export default function App() {
       <Header {...{ share, save }} />
       <main>
         {drawer && <div className="veil" onClick={close} />}
-        <Parameters store={store} reset={restore} close={close} />
+        <Parameters {...{ store, ws, model, notify, set, pin, env }} reset={restore} close={close} />
         <div className="stage">
           <Viewport
             {...{
@@ -245,6 +282,12 @@ export default function App() {
               d,
               bom,
               parts,
+              model,
+              env,
+              data,
+              select,
+              selected: ws.tab === 'Build' ? ws.id : null,
+              editor: editing ? ws : null,
               fit,
               plant,
               commands,
@@ -253,7 +296,7 @@ export default function App() {
               debris,
               view,
               frame,
-              paused,
+              paused: stopped,
               baseline,
             }}
           />
@@ -276,7 +319,12 @@ export default function App() {
               </button>
             ))}
           </div>
-          {baseline && (
+          {editing && (
+            <button className="flag panel" onClick={() => setMode('')}>
+              Finish editing <X />
+            </button>
+          )}
+          {baseline && !editing && (
             <button className="flag panel" onClick={() => pin(null)}>
               Baseline pinned <X />
             </button>
@@ -316,12 +364,35 @@ export default function App() {
             </button>
           </div>
         </div>
-        <Telemetry {...{ p, d, bom, fit, light, reading, paused, surge, reset, close }} />
+        <Telemetry
+          {...{
+            p: env,
+            d,
+            bom,
+            fit,
+            light,
+            reading: reading.load ? reading : { ...reading, force: load.force },
+            paused: stopped,
+            surge,
+            reset,
+            close,
+            model,
+            load,
+            editing,
+          }}
+        />
       </main>
       <footer>
-        <button onClick={() => pause(!paused)} aria-label={paused ? 'Play simulation' : 'Pause simulation'}>
-          {paused ? <Play /> : <Pause />}
-          <span>{paused ? 'Simulation paused' : 'Simulation running'}</span>
+        <button
+          onClick={() => {
+            if (editing) setMode('')
+            else if (reading.ended) reset()
+            else pause(!paused)
+          }}
+          aria-label={stopped ? 'Play simulation' : 'Pause simulation'}
+        >
+          {stopped ? <Play /> : <Pause />}
+          <span>{reading.ended ? 'Replay ended' : stopped ? 'Simulation paused' : 'Simulation running'}</span>
         </button>
         <button className="mobile" onClick={() => show('left')}>
           <SlidersHorizontal />
@@ -334,15 +405,19 @@ export default function App() {
         <span className="divider" />
         <span>
           <Waves />
-          {p.water.toFixed(2)} m depth
+          {Math.max(0, env.water - env.scour / 100).toFixed(2)} m depth
         </span>
         <span>
           <Wind />
-          {p.velocity.toFixed(2)} m/s
+          {env.velocity.toFixed(2)} m/s
         </span>
         <span>
           <Sun />
-          {String(Math.floor(p.time)).padStart(2, '0')}:{String((p.time % 1) * 60).padStart(2, '0')}
+          {env.scenario === 'Manual' && p.weather === 'Manual'
+            ? String(Math.floor(p.time)).padStart(2, '0') +
+              ':' +
+              String(Math.round((p.time % 1) * 60)).padStart(2, '0')
+            : labelTime(p, env.elapsed)}
         </span>
         <span className="spacer" />
         <span>

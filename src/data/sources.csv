@@ -1,0 +1,22 @@
+data,url
+UHSLC 140,"https://uhslc.soest.hawaii.edu/erddap/tabledap/global_hourly_rqds.csv?station_name,uhslc_id,time,sea_level,reference_datum&uhslc_id=140&time%3E=2022-10-31T16:00:00Z&time%3C2022-11-30T16:00:00Z"
+UHSLC 144,"https://uhslc.soest.hawaii.edu/erddap/tabledap/global_hourly_rqds.csv?station_name,uhslc_id,time,sea_level,reference_datum&uhslc_id=144&time%3E=2022-10-31T16:00:00Z&time%3C2022-11-30T16:00:00Z"
+UHSLC 320,"https://uhslc.soest.hawaii.edu/erddap/tabledap/global_hourly_rqds.csv?station_name,uhslc_id,time,sea_level,reference_datum&uhslc_id=320&time%3E=2022-10-31T16:00:00Z&time%3C2022-11-30T16:00:00Z"
+UHSLC 389,"https://uhslc.soest.hawaii.edu/erddap/tabledap/global_hourly_rqds.csv?station_name,uhslc_id,time,sea_level,reference_datum&uhslc_id=389&time%3E=2022-10-31T16:00:00Z&time%3C2022-11-30T16:00:00Z"
+NOAA ISD Subang 48647099999,https://noaa-global-hourly-pds.s3.amazonaws.com/2022/48647099999.csv
+NASA POWER at Kelang coordinates,"https://power.larc.nasa.gov/api/temporal/hourly/point?parameters=T2M,PRECTOTCORR,WS10M&community=RE&longitude=101.3583&latitude=3.05&start=20221031&end=20221130&format=JSON&time-standard=UTC"
+Awang 2010 abstract (hydrodynamic model),https://hdl.handle.net/10289/4280
+METMalaysia weather phenomena,https://www.met.gov.my/en/pendidikan/fenomena-cuaca/
+NOAA data file structure,https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database
+Matang water quality,https://doi.org/10.5539/mas.v18n1p39
+UHSLC metadata and terms,https://uhslc.soest.hawaii.edu/erddap/info/global_hourly_rqds/index.html
+Site code,https://github.com/RoshanM75/Mangroves/tree/2ef5d0eb4f83858bbdc119ff8038efc44c2fc365
+Awang 2010 record and abstract via OpenAlex,https://openalex.org/W158846823
+NOAA CO-OPS Miami LB1 bin 1 current record,https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20241009&end_date=20241010&station=mi0201&product=currents&bin=1&time_zone=gmt&units=metric&format=json&application=MangroveLab
+NOAA metric units,https://api.tidesandcurrents.noaa.gov/api/prod/
+NOAA field codes,https://api.tidesandcurrents.noaa.gov/api/prod/responseHelp.html#currents
+NOAA direction convention,https://tidesandcurrents.noaa.gov/glossary.html#currentdirection
+NASA drag equation,https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/drag-equation/
+OpenFOAM porous pressure jump,https://cpp.openfoam.org/v10/classFoam_1_1porousBafflePressureFvPatchField.html#details
+Open access study of net loading and flow by angle,https://www.mdpi.com/2077-1312/11/6/1148
+Water density using the appropriate salinity and temperature scales,https://www.teos-10.org/pubs/gsw/html/gsw_rho.html

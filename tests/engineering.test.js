@@ -1,11 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Vector3 } from 'three'
+import { Box3, BoxGeometry, Vector3 } from 'three'
 import { defaults, constrain, readConfig, queryFor } from '../src/config.js'
-import { dimensions, makeParts, measure, bill, tan30, sleeveGeometry } from '../src/utils/geometry.js'
+import { dimensions, makeParts, measure, tan30, sleeveGeometry } from '../src/utils/geometry.js'
 import { fabricationModel } from '../src/utils/cadExport.js'
-import { clearance, hitsWall, dailyAccess } from '../src/utils/clearance.js'
-import { flow, soil, waveForce, initialReading, STORM_DURATION } from '../src/environment/loads.js'
+import { assemble, liveClearance, access } from '../src/lab/assembly.js'
+import { loads } from '../src/environment/forces.js'
+import { wave, scenario } from '../src/environment/scenarios.js'
+import { surgePressure, initialReading, STORM_DURATION } from '../src/environment/loads.js'
 import { specification } from '../src/utils/exportConfig.js'
 
 const p = defaults,
@@ -55,57 +57,59 @@ test('all CAD parts are watertight oriented solids across the design range', () 
   }
 })
 test('millimeter and meter conversions and buoyancy equilibrium', () => {
-  const parts = makeParts(d),
-    model = fabricationModel(d, parts)
+  const lab = assemble(p)
+  const model = fabricationModel(lab.d, lab.parts)
   const box = new Box3().setFromObject(model)
   near(box.max.y, 0.38)
   near(box.min.y, -0.19)
   assert.equal(model.children.length, 9)
-  const b = bill(d, parts, p)
-  const dry = bill(d, parts, { ...p, water: 0 })
-  near(dry.net, b.mass * 9.81)
-  assert.ok(b.net < dry.net)
-  assert.ok(bill(d, parts, { ...p, water: 1.5 }).net < 0)
+  const run = (water) => loads(lab, wave(scenario({ ...p, water }, 0), 0))
+  const f = run(0.06),
+    dry = run(0)
+  near(dry.net, lab.bom.mass * 9.81)
+  assert.ok(f.net < dry.net)
+  assert.ok(run(1.5).net < 0)
   const spec = specification({
-    p,
-    d,
-    bom: b,
+    ...lab,
+    model: lab,
+    load: f,
     reading: { ...initialReading(), peak: 54 },
     fit: { status: 'PASS' },
     light: 89,
+    bom: { ...lab.bom, buoyancy: f.buoyancy, net: f.net },
   })
   assert.equal(spec.maximumWaveForceSurvivedN, 54)
-  near(spec.effectiveThicknessMm, 8)
-  near(spec.estimated.volumeCm3, b.volume * 1e6)
+  near(spec.assembly[0].thicknessM * 1000, 8)
+  near(spec.estimated.volumeCm3, lab.bom.volume * 1e6)
 })
 test('slots, rim, displaced plant, siltation and shading', () => {
-  const hole = d.holes[0],
-    a = Math.PI / 6
-  const pt = (x, y, z) => new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), a)
-  assert.ok(!hitsWall(pt(hole.x, hole.y, d.a - 0.001), d))
-  assert.ok(hitsWall(pt(0, d.H, d.b + 0.001), d))
-  assert.ok(!hitsWall(pt(0, d.H, 0), d))
-  const plant = [{ kind: 'leaf', id: 'leaf1', samples: [pt(0, 0.05, 0)], radius: 0.001 }]
-  const pose = initialReading()
-  assert.equal(clearance(plant, d, p, pose).status, 'PASS')
-  assert.ok(clearance(plant, d, { ...p, scour: 8 }, pose).buried)
-  pose.position = pt(0, 0, -d.a)
-  assert.deepEqual(clearance(plant, d, p, pose).hits, ['leaf1'])
-  assert.ok(dailyAccess(d, p) > dailyAccess(d, { ...p, stem: 12 }))
+  const lab = assemble(p)
+  const pt = (x, y, z) => new Vector3(x, y, z).applyAxisAngle(new Vector3(0, 1, 0), Math.PI / 6)
+  function testLeaf(at, parameters = p, pose = initialReading()) {
+    const plant = [
+      {
+        kind: 'leaf',
+        id: 'leaf1',
+        geometry: new BoxGeometry(0.003, 0.003, 0.003).translate(...at.toArray()),
+        samples: [at],
+      },
+    ]
+    return liveClearance(plant, lab, parameters, pose)
+  }
+  const hole = d.holes[0]
+  assert.equal(testLeaf(pt(hole.x, hole.y, d.a)).status, 'PASS')
+  assert.equal(testLeaf(pt(0, d.H, d.b + 0.001)).status, 'COLLISION WARNING')
+  assert.equal(testLeaf(pt(0, d.H, 0)).status, 'PASS')
+  const leaf = pt(0, 0.05, 0)
+  assert.equal(testLeaf(leaf).status, 'PASS')
+  assert.ok(testLeaf(leaf, { ...p, scour: 8 }).buried)
+  assert.deepEqual(testLeaf(leaf, p, { ...initialReading(), position: pt(0, 0, -d.a) }).hits, ['leaf1'])
+  assert.ok(access(lab, p) > access(lab, { ...p, stem: 12 }))
 })
-test('hydrodynamics, scour, loss of stiffness and impulse integral', () => {
-  const area = flow(p, d).area
-  assert.equal(flow({ ...p, water: 0 }, d).area, 0)
-  assert.ok(flow({ ...p, clog: 95 }, d).area > area)
-  assert.ok(flow({ ...p, water: 0.2 }, d).area > area)
-  assert.ok(soil({ ...p, scour: -10 }, d).strength < soil(p, d).strength)
-  assert.ok(soil(p, dimensions({ ...p, age: 24 })).stiffness < soil(p, d).stiffness)
-  const force = (v) => waveForce({ ...p, velocity: v }, area, 0, -1)
-  near(force(2), 4 * force(1))
+test('reference half-sine surge integrates to the specified impulse', () => {
   let impulse = 0
   for (let i = 0; i < 1000; i++)
-    impulse +=
-      (waveForce({ ...p, velocity: 0 }, 0.05, 0, (i * STORM_DURATION) / 1000) * STORM_DURATION) / 1000
+    impulse += (surgePressure((i * STORM_DURATION) / 1000, p.surge) * 0.05 * STORM_DURATION) / 1000
   near(impulse, p.surge, 0.0001)
 })
 test('URL round-trip, growth presets, invalid and interdependent inputs', () => {

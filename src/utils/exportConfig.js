@@ -1,5 +1,4 @@
 import { fields } from '../config.js'
-import { soil, flow } from '../environment/loads.js'
 
 export function download(data, name, type) {
   const url = URL.createObjectURL(new Blob([data], { type }))
@@ -9,38 +8,54 @@ export function download(data, name, type) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
 }
-export function specification({ p, d, bom, reading, fit, light }) {
-  const { history, ...telemetry } = reading
+export function specification({ p, d, bom, reading, fit, light, model, design, load, env, site }) {
+  const { history, load: live, env: conditions, ...telemetry } = reading
+
+  const { actions, ...values } = load
   return {
-    schema: 'mangrove-shelter/v1',
+    schema: 'mangrove-shelter/v2',
     parameters: p,
+    design,
+    site,
     units: Object.fromEntries(Object.entries(fields).map(([key, f]) => [key, f.unit || null])),
-    material: p.material,
-    panelDensityKgM3: d.material.density,
-    effectiveThicknessMm: d.t * 1000,
-    effectiveOpennessPercent: p.openness * (1 - p.clog / 100),
+    assembly: model.parts.map(
+      ({ id, label, material, thickness, volume, dryMass, mass, area, com, openness }) => ({
+        id,
+        label,
+        material,
+        dryMix: material.mix?.map((m) => ({ ...m, grams: dryMass * 10 * m.percent })),
+        thicknessM: thickness,
+        volumeM3: volume,
+        areaM2: area,
+        dryMassKg: dryMass,
+        wetMassKg: mass,
+        centerM: com,
+        openness,
+      }),
+    ),
     estimated: {
       surfaceAreaCm2: bom.area * 1e4,
       volumeCm3: bom.volume * 1e6,
       dryWeightG: bom.mass * 1000,
+      wetWeightG: bom.wetMass * 1000,
       buoyancyN: bom.buoyancy,
       netDownwardForceN: bom.net,
       dailyLightAccessPercent: light,
       stackOfFiveWithoutStakesCm: d.stackHeight * 100,
       tool95mmFits: d.toolFits,
-      propRootRadiusCm: p.roots * (1 + p.age / 48),
-      embedmentM: soil(p, d).embed,
-      projectedDragAreaM2: flow(p, d).area,
     },
+    warnings: model.warnings,
     seedlingClearance: fit,
     maximumWaveForceSurvivedN: reading.peak,
     simulation: {
       ...telemetry,
-      units: 'm, N, degrees, quaternion',
-      stability: reading.failed ? 'TIPPED / UPROOTED' : 'STABLE',
+      conditions: env,
+      loads: values,
+      units: 'SI, degrees, hours, X east, Y up, Z south',
+      stability: reading.failed ? 'LIMIT EXCEEDED' : 'STABLE',
     },
     assumptions:
-      'Concept estimates only. See README for load model, failure criterion and fabrication tolerances.',
+      'Screening estimates only. See docs/engineering.md for calibration, time scales, data sources and limits.',
   }
 }
 export function exportConfig(state) {
